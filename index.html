@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics Troubleshoot - Precise A-L</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+
+<style>
+  body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  #loader { display: none; position: fixed; inset: 0; background: rgba(255, 255, 255, 0.95); z-index: 9999; align-items: center; justify-content: center; flex-direction: column; }
+  .spinner { width: 50px; height: 50px; border: 6px solid #e2e8f0; border-top: 6px solid #2563eb; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .new-sku-group { border-top: 4px solid #2563eb !important; }
+  .same-sku-row { background-color: #f8fafc; }
+  .badge-kategori { padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; border: 1px solid; }
+</style>
+</head>
+
+<body class="bg-slate-50 text-slate-900">
+
+<div id="loader">
+  <div class="spinner"></div>
+  <p class="mt-4 font-black text-blue-600 tracking-tighter">FETCHING DATA A-L...</p>
+</div>
+
+<div class="p-6 max-w-[1600px] mx-auto">
+
+  <div class="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
+    <div>
+      <h1 class="text-4xl font-black tracking-tighter text-slate-800">📊 ANALYTICS <span class="text-blue-600">TROUBLESHOOT</span></h1>
+      <p class="text-slate-400 font-bold uppercase text-xs tracking-widest mt-1">SINKRONISASI KOLOM A - L</p>
+    </div>
+
+    <div class="flex items-center gap-4 bg-white p-4 rounded-3xl shadow-sm border border-slate-200">
+      <div class="flex flex-col px-2">
+        <span class="text-[10px] font-black text-slate-400 mb-1 text-center">FILTER TANGGAL</span>
+        <input type="date" id="tanggal" class="outline-none font-black text-slate-700 bg-transparent cursor-pointer">
+      </div>
+      <button onclick="loadData()" class="bg-blue-600 hover:bg-blue-800 text-white px-10 py-3 rounded-2xl font-black transition-all shadow-xl shadow-blue-100 uppercase text-sm tracking-tighter">
+        Load Data
+      </button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-10">
+    <div class="bg-white p-8 rounded-[2rem] shadow-sm border-b-8 border-blue-600">
+      <p class="text-slate-400 text-xs font-black uppercase tracking-widest">Total SKU Duplikat</p>
+      <h2 id="totalData" class="text-5xl font-black mt-2 text-slate-800">0</h2>
+    </div>
+    <div class="bg-white p-8 rounded-[2rem] shadow-sm border-b-8 border-teal-500">
+      <p class="text-slate-400 text-xs font-black uppercase tracking-widest">Station Tertinggi</p>
+      <h2 id="topStation" class="text-2xl font-black mt-2 text-slate-700">-</h2>
+    </div>
+    <div class="bg-white p-8 rounded-[2rem] shadow-sm border-b-8 border-orange-500">
+      <p class="text-slate-400 text-xs font-black uppercase tracking-widest">Operator Terbanyak</p>
+      <h2 id="topUser" class="text-2xl font-black mt-2 text-slate-700">-</h2>
+    </div>
+  </div>
+
+  <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 mb-10">
+    <div class="h-[350px]">
+      <canvas id="chartStation"></canvas>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-[2.5rem] shadow-sm border border-slate-100 overflow-hidden mb-10">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-slate-50 text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] border-b">
+            <th class="p-6">No (A)</th>
+            <th class="p-6">Jam (C)</th>
+            <th class="p-6 text-center">Kategori (D)</th>
+            <th class="p-6">Invoice (G)</th>
+            <th class="p-6 font-black text-slate-900">SKU (H)</th>
+            <th class="p-6">Station (J)</th>
+            <th class="p-6">Operator (K)</th>
+            <th class="p-6">Keterangan (L)</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody" class="text-[13px] font-bold text-slate-600"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="debugBox" class="hidden bg-black text-green-400 p-6 rounded-2xl font-mono text-xs overflow-auto max-h-60">
+    <p class="text-white font-bold mb-2 underline">DEBUGGER: DATA DARI API</p>
+    <pre id="debugContent"></pre>
+  </div>
+
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbxhO9Q37O6pvSiAsXu7kHhuxReLsnbxWJdQA8_Ot4Uo91DlIytKvc-HeAAnbq4XBb5ZMQ/exec";
+let mainChart = null;
+
+function showLoading(status) { document.getElementById("loader").style.display = status ? "flex" : "none"; }
+
+function loadData() {
+  const tglValue = document.getElementById("tanggal").value;
+  showLoading(true);
+  document.getElementById("debugBox").classList.add("hidden");
+
+  fetch(API_URL + "?tanggal=" + tglValue)
+    .then(res => res.json())
+    .then(res => {
+      console.log("Full JSON:", res);
+      
+      // Jika data 0, tampilkan debugger buat ngecek isi JSON-nya
+      if(res.total === 0 || res.data.length === 0) {
+        document.getElementById("debugBox").classList.remove("hidden");
+        document.getElementById("debugContent").innerText = JSON.stringify(res, null, 2);
+      }
+
+      renderTable(res.data);
+      renderSummary(res.data);
+      renderChart(res.data);
+    })
+    .catch(err => {
+      alert("Error Fetch! Cek URL atau Jaringan");
+      console.error(err);
+    })
+    .finally(() => showLoading(false));
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById("tableBody");
+  tbody.innerHTML = "";
+  let lastSku = null;
+
+  if(!data || data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="p-24 text-center font-black text-slate-300 text-xl tracking-widest uppercase">Data Masih 0 (Cek Debugger di Bawah)</td></tr>`;
+    return;
+  }
+
+  data.forEach((d) => {
+    const isNewGroup = d.sku !== lastSku;
+    const rowClass = isNewGroup ? "new-sku-group" : "same-sku-row";
+    
+    let color = "bg-slate-100 text-slate-600 border-slate-200";
+    if(d.kategori === "Lebih Barang") color = "bg-teal-100 text-teal-700 border-teal-200";
+    else if(d.kategori === "Tidak Ada Barang") color = "bg-rose-100 text-rose-700 border-rose-200";
+    else if(d.kategori === "Kurang Barang") color = "bg-amber-100 text-amber-700 border-amber-200";
+    else if(d.kategori === "Barang Tidak Sesuai") color = "bg-purple-100 text-purple-700 border-purple-200";
+
+    const row = `
+      <tr class="${rowClass} hover:bg-blue-50 transition-all border-b border-slate-50">
+        <td class="p-6 text-slate-300 font-medium text-xs">${d.nomor}</td>
+        <td class="p-6 font-mono text-[11px] text-slate-400">${d.jam}</td>
+        <td class="p-6 text-center"><span class="badge-kategori ${color}">${d.kategori}</span></td>
+        <td class="p-6 font-black text-blue-600 tracking-tighter text-sm">${d.invoice}</td>
+        <td class="p-6 font-black text-slate-900 bg-slate-50/50 text-sm tracking-tight">${d.sku}</td>
+        <td class="p-6 text-slate-700 font-black text-[11px] uppercase">${d.station}</td>
+        <td class="p-6 font-black text-slate-800">${d.nama_input}</td>
+        <td class="p-6 text-slate-400 italic font-medium text-[11px] max-w-[250px] truncate">${d.keterangan || "-"}</td>
+      </tr>
+    `;
+    tbody.innerHTML += row;
+    lastSku = d.sku;
+  });
+}
+
+function renderSummary(data) {
+  document.getElementById("totalData").innerText = data.length;
+  const stats = { station: {}, user: {} };
+  data.forEach(d => {
+    if(d.station) stats.station[d.station] = (stats.station[d.station] || 0) + 1;
+    if(d.nama_input) stats.user[d.nama_input] = (stats.user[d.nama_input] || 0) + 1;
+  });
+
+  const getTop = (obj) => {
+    let top = "-"; let max = 0;
+    for(let k in obj) { if(obj[k] > max) { max = obj[k]; top = k; } }
+    return top;
+  };
+
+  document.getElementById("topStation").innerText = getTop(stats.station);
+  document.getElementById("topUser").innerText = getTop(stats.user);
+}
+
+function renderChart(data) {
+  const ctx = document.getElementById("chartStation").getContext("2d");
+  const katCount = {};
+  data.forEach(d => { katCount[d.kategori] = (katCount[d.kategori] || 0) + 1; });
+  if (mainChart) mainChart.destroy();
+  mainChart = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: Object.keys(katCount),
+      datasets: [{
+        data: Object.values(katCount),
+        backgroundColor: ['#14b8a6', '#f43f5e', '#f59e0b', '#8b5cf6'],
+        borderRadius: 10
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+}
+</script>
+</body>
+</html>
